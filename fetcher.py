@@ -30,6 +30,11 @@ MAX_AGE_DAYS = 3
 # Délai maximum d'attente pour chaque flux (en secondes)
 TIMEOUT = 20
 
+# Nombre maximum d'articles pris par source à chaque passage (les plus récents).
+# Google News en renvoie 100 d'un coup : sans limite, ils noieraient les autres sources
+# et épuiseraient le quota gratuit de l'IA.
+MAX_PER_SOURCE = 25
+
 # Certains sites refusent les requêtes qui ne ressemblent pas à un navigateur
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -96,7 +101,7 @@ def fetch_source(conn, source):
     limit = now - timedelta(days=MAX_AGE_DAYS)
     added = 0
 
-    for entry in feed.entries:
+    for entry in feed.entries[:MAX_PER_SOURCE]:
         title = clean_text(entry.get("title"), 500)
         link = entry.get("link")
         if not title or not link:

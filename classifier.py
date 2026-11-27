@@ -16,18 +16,23 @@ Lancer à la main :
 """
 
 import json
+import os
 import time
 
 from groq import RateLimitError
 
 from db import get_connection, init_db
-from summarizer import MODEL, get_client
+from summarizer import get_client
+
+# Le classement utilise le grand modèle (plus précis, et il a son propre quota gratuit,
+# séparé de celui des résumés). Limite gratuite : 8 000 jetons par minute.
+MODEL = os.environ.get("GROQ_CLASSIFY_MODEL", "openai/gpt-oss-120b")
 
 THEMES = ["Économie", "Marchés", "Géopolitique", "France", "International", "Tech & énergie"]
 ZONES = ["Europe", "Asie", "Amériques", "Afrique", "Énergie", "Commerce international"]
 BATCH_SIZE = 25
 MAX_PER_RUN = 500
-PAUSE = 2
+PAUSE = 30  # pause entre deux paquets, pour rester sous la limite de jetons par minute
 
 PROMPT = f"""Tu classes des articles d'actualité pour une étudiante en business international.
 Pour chaque article (identifié par son numéro "id"), choisis :
@@ -67,7 +72,7 @@ def classify_batch(client, rows):
         reasoning_effort="low",
         reasoning_format="hidden",
         response_format={"type": "json_object"},
-        max_tokens=4000,
+        max_tokens=2500,
     )
     data = json.loads(response.choices[0].message.content)
     results = {}
@@ -83,8 +88,11 @@ def classify_batch(client, rows):
     return results
 
 
-def classify_pending(limit=MAX_PER_RUN, verbose=True):
-    """Classe les articles qui n'ont pas encore de thème. Renvoie le nombre classés."""
+def classify_pending(limit=MAX_PER_RUN, verbose=True, time_budget=None):
+    """Classe les articles qui n'ont pas encore de thème. Renvoie le nombre classés.
+
+    time_budget : durée maximale en secondes (le reste sera classé au passage suivant)."""
+    started = time.monotonic()
     client = get_client()
     if client is None:
         if verbose:
@@ -106,15 +114,19 @@ def classify_pending(limit=MAX_PER_RUN, verbose=True):
 
     done = 0
     for start in range(0, len(rows), BATCH_SIZE):
+        if time_budget and time.monotonic() - started > time_budget:
+            if verbose:
+                print("  Temps maximum atteint : le reste sera classé au prochain passage.")
+            break
         batch = rows[start:start + BATCH_SIZE]
         try:
             try:
                 results = classify_batch(client, batch)
             except RateLimitError:
+                # Limite gratuite de Groq atteinte : on reprendra au prochain passage
                 if verbose:
-                    print("  Limite Groq atteinte, pause de 30 secondes…")
-                time.sleep(30)
-                results = classify_batch(client, batch)
+                    print("  Limite Groq atteinte : on reprendra au prochain passage.")
+                break
             for article_id, (theme, zone, importance) in results.items():
                 conn.execute("UPDATE articles SET theme = ?, zone = ?, importance = ? WHERE id = ?",
                              (theme, zone, importance, article_id))

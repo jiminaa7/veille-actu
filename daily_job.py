@@ -35,6 +35,8 @@ from summarizer import summarize_pending
 RECAP_HOUR = 18  # heure d'envoi du récap (heure de Paris)
 QUIZ_HOUR = 7    # le quiz du jour est créé au premier passage après 7h (heure de Paris)
 KEEP_DAYS = 30   # on garde 30 jours d'articles
+CLASSIFY_BUDGET = 8 * 60   # durée maximale du classement (secondes)
+SUMMARY_BUDGET = 8 * 60    # durée maximale des résumés (secondes)
 
 
 def recap_already_sent(day):
@@ -76,8 +78,9 @@ def main(force_recap=False, force_quiz=False):
     print(f"=== Passage du {day} à {now:%H:%M} (heure de Paris) ===")
 
     step("1/5 Récupération des flux…", fetch_all)
-    step("2/5 Classement par thème et par zone…", classify_pending)
-    step("   Résumés IA des nouveaux articles…", summarize_pending)
+    # On fait l'essentiel d'abord (classement, quiz, récap), puis les résumés avec une durée
+    # maximale : l'offre gratuite de Groq limite la quantité de texte traitée par minute.
+    step("2/5 Classement par thème et par zone…", lambda: classify_pending(time_budget=CLASSIFY_BUDGET))
 
     if force_quiz or (now.hour >= QUIZ_HOUR and not quiz_exists(day)):
         step("   Création du quiz du jour…", generate_quiz, day)
@@ -96,6 +99,8 @@ def main(force_recap=False, force_quiz=False):
     else:
         reason = "déjà envoyé aujourd'hui" if recap_already_sent(day) else f"avant {RECAP_HOUR}h"
         print(f"3/5 Récap : rien à faire ({reason})")
+
+    step("   Résumés IA des nouveaux articles…", lambda: summarize_pending(time_budget=SUMMARY_BUDGET))
 
     step("4/5 Nettoyage des articles anciens…", delete_old_articles)
     step("5/5 Génération du site…", build_site)

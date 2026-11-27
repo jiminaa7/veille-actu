@@ -3,7 +3,8 @@ summarizer.py — Résume les articles en français avec l'IA de Groq.
 
 - La clé API est lue dans le fichier .env (côté serveur) : elle n'apparaît
   jamais dans le navigateur.
-- On résume les articles les plus récents qui n'ont pas encore de résumé.
+- On résume les articles importants (note ≥ 3) qui ont un vrai chapeau, les plus
+  importants d'abord (le quota gratuit de Groq est de 200 000 jetons par jour et par modèle).
 - Si un résumé échoue, l'article reste affiché sans résumé ; on réessaiera
   au prochain passage (3 essais maximum par article).
 - On fait une petite pause entre chaque article pour rester dans les limites
@@ -29,8 +30,8 @@ load_dotenv()
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 # Nombre maximum d'articles résumés par passage
 MAX_PER_RUN = 100
-# Pause entre deux appels (secondes) pour respecter les limites gratuites
-PAUSE = 3
+# Pause entre deux appels (secondes) : la limite gratuite est de 8 000 jetons par minute
+PAUSE = 6
 MAX_FAILURES = 3
 
 PROMPT = (
@@ -47,7 +48,7 @@ def get_client():
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
     if not api_key:
         return None
-    return Groq(api_key=api_key, max_retries=2, timeout=30)
+    return Groq(api_key=api_key, max_retries=1, timeout=30)
 
 
 def summarize_article(client, article):
@@ -68,13 +69,17 @@ def summarize_article(client, article):
         # et on la cache, pour ne recevoir que le résumé.
         reasoning_effort="low",
         reasoning_format="hidden",
-        max_tokens=800,
+        max_tokens=500,
     )
     return response.choices[0].message.content.strip()
 
 
-def summarize_pending(limit=MAX_PER_RUN, verbose=True):
-    """Résume les articles récents sans résumé. Renvoie le nombre de résumés faits."""
+def summarize_pending(limit=MAX_PER_RUN, verbose=True, time_budget=None):
+    """Résume les articles récents sans résumé. Renvoie le nombre de résumés faits.
+
+    time_budget : durée maximale en secondes (les articles restants seront
+    résumés au passage suivant)."""
+    started = time.monotonic()
     client = get_client()
     if client is None:
         if verbose:
@@ -88,7 +93,11 @@ def summarize_pending(limit=MAX_PER_RUN, verbose=True):
         SELECT a.id, a.title, a.description, s.name AS source_name
         FROM articles a JOIN sources s ON s.id = a.source_id
         WHERE a.summary IS NULL AND a.summary_failures < ?
-        ORDER BY a.published_at DESC
+          -- Économies (quota gratuit Groq : 200 000 jetons par jour) :
+          AND COALESCE(a.importance, 3) >= 3          -- on ne résume pas les sujets légers
+          AND LENGTH(COALESCE(a.description, '')) >= 80  -- il faut un vrai chapeau à résumer
+          AND s.url NOT LIKE '%news.google.com%'      -- Google News ne fournit que le titre
+        ORDER BY COALESCE(a.importance, 3) DESC, a.published_at DESC
         LIMIT ?
         """,
         (MAX_FAILURES, limit),
@@ -96,15 +105,19 @@ def summarize_pending(limit=MAX_PER_RUN, verbose=True):
 
     done = 0
     for i, article in enumerate(articles, start=1):
+        if time_budget and time.monotonic() - started > time_budget:
+            if verbose:
+                print(f"  Temps maximum atteint : les {len(articles) - i + 1} articles restants seront résumés au prochain passage.")
+            break
         try:
             try:
                 summary = summarize_article(client, article)
             except RateLimitError:
-                # Limite gratuite atteinte : on attend un peu et on réessaie une fois
+                # Limite gratuite de Groq atteinte : on s'arrête là pour ce passage
+                # (sans compter d'échec : ces articles seront résumés la prochaine fois)
                 if verbose:
-                    print("  Limite Groq atteinte, pause de 30 secondes…")
-                time.sleep(30)
-                summary = summarize_article(client, article)
+                    print("  Limite Groq atteinte : on reprendra au prochain passage.")
+                break
 
             conn.execute("UPDATE articles SET summary = ? WHERE id = ?", (summary, article["id"]))
             conn.commit()
