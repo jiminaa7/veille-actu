@@ -1,0 +1,22 @@
+# Liste des sources RSS suivies par l'app.
+# Une source par ligne, au format :   Nom | URL du flux RSS
+# - Pour AJOUTER une source : ajoute une ligne à la fin.
+# - Pour SUPPRIMER une source : supprime sa ligne (ses articles seront aussi supprimés).
+# - Les lignes qui commencent par # sont des commentaires (ignorées).
+
+CNBC | https://www.cnbc.com/id/100003114/device/rss/rss.html
+CNBC International | https://www.cnbc.com/id/100727362/device/rss/rss.html
+BFM Business | https://www.bfmtv.com/rss/economie/
+Le Monde - À la une | https://www.lemonde.fr/rss/une.xml
+Le Monde - International | https://www.lemonde.fr/international/rss_full.xml
+Le Monde - Économie | https://www.lemonde.fr/economie/rss_full.xml
+France 24 (dépêches AFP) | https://www.france24.com/fr/rss
+Financial Times | https://www.ft.com/rss/home
+Financial Times - World | https://www.ft.com/world?format=rss
+BBC News - World | https://feeds.bbci.co.uk/news/world/rss.xml
+BBC News - Business | https://feeds.bbci.co.uk/news/business/rss.xml
+Reuters (via Google News) | https://news.google.com/rss/search?q=site:reuters.com+when:1d&hl=en-US&gl=US&ceid=US:en
+The Economist - Finance & economics | https://www.economist.com/finance-and-economics/rss.xml
+The Economist - International | https://www.economist.com/international/rss.xml
+Courrier international | https://www.courrierinternational.com/feed/all/rss.xml
+Les Échos (via Google News) | https://news.google.com/rss/search?q=site:lesechos.fr+when:1d&hl=fr&gl=FR&ceid=FR:fr

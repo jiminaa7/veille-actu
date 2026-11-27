@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="dashboard">
+  <!-- ===== Colonne de gauche ===== -->
+  <div class="col">
+    <!-- 2. Salutation -->
+    <section class="glass greeting">
+      <div>
+        <h1 id="hello">Bonjour !</h1>
+        <p class="date" id="today"></p>
+        <span class="tag t-markets new-count" id="new-count"></span>
+      </div>
+      <div class="emoji" aria-hidden="true">☀️</div>
+    </section>
+
+    <!-- 4. Que veux-tu explorer aujourd'hui ? -->
+    <section class="glass explore">
+      <div class="section-title"><h2>Que veux-tu explorer aujourd'hui ?</h2></div>
+      <div class="scroller">
+        {% for zone in zones %}
+          <a class="explore-card {{ zone.cls }}" href="{{ root }}fil/?zone={{ zone.name | urlencode }}">
+            <span class="emoji" aria-hidden="true">{{ zone.emoji }}</span>
+            <span><strong>{{ zone.name }}</strong><br><small>{{ zone.count }} article(s)</small></span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- 5. À lire plus tard -->
+    <section class="glass read-later">
+      <div class="section-title"><h2>À lire plus tard</h2><a href="{{ root }}favoris/">Tout voir</a></div>
+      <ul id="read-later-list"></ul>
+      <p class="empty" id="read-later-empty">Clique sur 🔖 sous un article pour le garder ici.</p>
+    </section>
+  </div>
+
+  <!-- ===== Colonne de droite ===== -->
+  <div class="col">
+    <!-- 3. Ta veille du jour -->
+    <section class="glass progress-card">
+      <div class="progress-head">
+        <div>
+          <p class="muted">Ta veille du jour</p>
+          <p class="big"><span id="read-count">0</span> / <span id="total-count">0</span> articles lus</p>
+        </div>
+        <span class="faint" id="reading-time"></span>
+      </div>
+      <div class="progress-bar"><span id="progress-fill" style="width: 0%"></span></div>
+      <div class="rings">
+        {% for theme in themes %}
+          <a class="theme-ring {{ theme.cls }}" data-ring="{{ theme.name }}" href="{{ root }}fil/?theme={{ theme.name | urlencode }}"
+             title="L'anneau se remplit à mesure que tu lis les articles de ce thème">
+            <span class="ring" style="--pct: 0"><span>{{ theme.count }}</span></span>
+            <small>{{ theme.name }}</small>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- 6. À la une -->
+    {% if headline %}
+      <section class="glass headline {{ headline.cls }}">
+        {% if headline.img %}<img class="visual" src="{{ headline.img }}" alt="">{% else %}<div class="visual"></div>{% endif %}
+        <div class="body">
+          <div class="news-card-meta faint">
+            {% if headline.theme %}<span class="tag">{{ headline.theme }}</span>{% endif %}
+            À la une · {{ headline.s }} · {{ headline.d }}
+          </div>
+          <h2><a href="{{ headline.l }}" target="_blank" rel="noopener" data-id="{{ headline.id }}">{{ headline.t }}</a></h2>
+          {% if headline.r %}<p class="muted">✨ {{ headline.r }}</p>{% endif %}
+          <div class="saved-actions" id="headline-actions" data-id="{{ headline.id }}">
+            <a class="btn btn-primary" href="{{ headline.l }}" target="_blank" rel="noopener" data-id="{{ headline.id }}">Lire l'article</a>
+          </div>
+        </div>
+      </section>
+    {% endif %}
+
+    <!-- 7. Quiz du jour -->
+    <section class="glass quiz" id="quiz">
+      <div class="section-title"><h2>🧠 Quiz du jour</h2><span class="faint" id="quiz-score"></span></div>
+      <p class="question" id="quiz-question">Le quiz du jour arrive chaque matin vers 7h.</p>
+      <div class="choices" id="quiz-choices"></div>
+      <div class="explanation" id="quiz-explanation" hidden></div>
+    </section>
+
+    <!-- 8. Écouter le récap de 18h -->
+    <section class="glass audio" id="audio">
+      <button class="play" type="button" aria-label="Écouter le récap">▶</button>
+      <div class="wave" aria-hidden="true">{% for i in range(48) %}<i style="height: {{ [30, 55, 80, 45, 95, 60, 35, 70][i % 8] }}%"></i>{% endfor %}</div>
+      <span class="label">Écouter le récap de 18h</span>
+      <button class="icon-btn stop" type="button" aria-label="Arrêter la lecture" hidden>■</button>
+    </section>
+
+    <!-- 9. Pose une question sur l'actu -->
+    <section class="glass ask">
+      <form id="ask-form">
+        <input type="text" id="ask-input" maxlength="300" placeholder="Pose une question sur l'actu… (ex. Pourquoi la France est-elle en récession ?)" aria-label="Pose une question sur l'actu" required>
+        <button class="btn-primary icon-btn" type="submit" aria-label="Envoyer">➤</button>
+      </form>
+      <div class="answer" id="ask-answer" hidden></div>
+    </section>
+  </div>
+</div>
+
+<!-- 10. Aperçu du fil d'actu -->
+<section>
+  <div class="section-title"><h2>Fil d'actu</h2><a href="{{ root }}fil/">Voir tout le fil →</a></div>
+  <div class="news-grid" id="latest"></div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const QUIZ = {{ quiz_json | safe }};
+  const RECAP_AUDIO = {{ recap_audio_json | safe }};
+
+  /* ---------- Quiz du jour ---------- */
+  (function quiz() {
+    if (!QUIZ) return;
+    const history = Veille.load("quiz", {});   // { "AAAA-MM-JJ": { choice: 2, correct: true } }
+    const letters = ["A", "B", "C", "D"];
+    const isToday = QUIZ.day === Veille.todayParis();
+    document.getElementById("quiz-question").textContent =
+      (isToday ? "" : "(Quiz d'hier) ") + QUIZ.question;
+    const box = document.getElementById("quiz-choices");
+    const buttons = QUIZ.choices.map((text, i) => {
+      const btn = Veille.el("button", "choice", `${letters[i]}. ${text}`);
+      btn.type = "button";
+      btn.onclick = () => answer(i, true);
+      box.append(btn);
+      return btn;
+    });
+
+    function score() {
+      const days = Object.values(Veille.load("quiz", {}));
+      const good = days.filter(d => d.correct).length;
+      document.getElementById("quiz-score").textContent = days.length ? `Score : ${good} / ${days.length} 🏅` : "";
+    }
+
+    function answer(choice, save) {
+      const correct = choice === QUIZ.answer;
+      buttons.forEach((btn, i) => {
+        btn.disabled = true;
+        if (i === QUIZ.answer) btn.classList.add("is-correct");
+        else if (i === choice) btn.classList.add("is-wrong");
+      });
+      const expl = document.getElementById("quiz-explanation");
+      expl.hidden = false;
+      expl.textContent = (correct ? "✅ Bonne réponse ! " : "❌ Raté ! ") + (QUIZ.explanation || "");
+      if (QUIZ.link) {
+        expl.append(" ");
+        const link = Veille.el("a", "", "Lire l'article →");
+        link.href = QUIZ.link; link.target = "_blank"; link.rel = "noopener";
+        expl.append(link);
+      }
+      if (save) {
+        const h = Veille.load("quiz", {});
+        h[QUIZ.day] = { choice, correct };
+        Veille.save("quiz", h);
+      }
+      score();
+    }
+
+    if (history[QUIZ.day]) answer(history[QUIZ.day].choice, false);  // déjà répondu : on affiche le résultat
+    score();
+  })();
+
+  /* ---------- Pose une question sur l'actu ---------- */
+  document.getElementById("ask-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = document.getElementById("ask-input");
+    const box = document.getElementById("ask-answer");
+    const button = event.target.querySelector("button");
+    const question = input.value.trim();
+    if (!question) return;
+    box.hidden = false;
+    box.textContent = "⏳ L'IA lit les articles du jour…";
+    button.disabled = true;
+    try {
+      const data = await Veille.api("/api/ask", { question });
+      box.innerHTML = "";
+      box.append(Veille.el("p", "", data.answer));
+      if (data.sources && data.sources.length) {
+        const list = Veille.el("ol", "ask-sources");
+        data.sources.forEach(src => {
+          const li = Veille.el("li");
+          const a = Veille.el("a", "", src.t);
+          a.href = src.l; a.target = "_blank"; a.rel = "noopener";
+          li.append(a, Veille.el("span", "faint", ` — ${src.s}`));
+          list.append(li);
+        });
+        box.append(Veille.el("p", "faint", "Sources :"), list);
+      }
+    } catch (error) {
+      box.textContent = "⚠️ " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  /* ---------- Écouter le récap ---------- */
+  Veille.audioPlayer(document.getElementById("audio"), RECAP_AUDIO);
+
+  (async () => {
+    const s = Veille.settings();
+    document.getElementById("hello").textContent = `Bonjour ${s.name} !`;
+    document.getElementById("today").textContent = Veille.longDate();
+
+    const all = await Veille.articles();
+    const byId = Object.fromEntries(all.map(a => [a.id, a]));
+    const today = all.filter(a => a.day === Veille.todayParis());
+    document.getElementById("new-count").textContent = `${today.length} nouveaux articles aujourd'hui`;
+    document.getElementById("total-count").textContent = today.length;
+    document.getElementById("reading-time").textContent =
+      `⏱ environ ${Math.max(1, Math.round(today.length / 2))} min pour parcourir les résumés`;
+
+    // Bouton 🔖 de l'article « À la une »
+    const headlineActions = document.getElementById("headline-actions");
+    if (headlineActions && byId[headlineActions.dataset.id]) {
+      headlineActions.append(Veille.saveButton(byId[headlineActions.dataset.id]));
+    }
+
+    // Aperçu du fil
+    const latest = document.getElementById("latest");
+    all.slice(0, 6).forEach(a => latest.append(Veille.newsCard(a)));
+
+    // Progression du jour + anneaux + liste « À lire plus tard » (mis à jour à chaque changement)
+    function refresh() {
+      const read = Veille.getRead();
+      const readToday = today.filter(a => read[a.id]).length;
+      document.getElementById("read-count").textContent = readToday;
+      document.getElementById("progress-fill").style.width =
+        (today.length ? Math.round(100 * readToday / today.length) : 0) + "%";
+
+      document.querySelectorAll("[data-ring]").forEach(ring => {
+        const inTheme = today.filter(a => a.theme === ring.dataset.ring);
+        const done = inTheme.filter(a => read[a.id]).length;
+        ring.querySelector(".ring").style.setProperty("--pct", inTheme.length ? Math.round(100 * done / inTheme.length) : 0);
+      });
+
+      const list = document.getElementById("read-later-list");
+      const saved = Object.values(Veille.getSaved()).sort((x, y) => y.savedAt - x.savedAt);
+      list.innerHTML = "";
+      document.getElementById("read-later-empty").hidden = saved.length > 0;
+      saved.slice(0, 4).forEach(a => {
+        const li = Veille.el("li", Veille.themeClass(a.theme));
+        if (a.img) { const img = Veille.el("img", "thumb"); img.src = a.img; img.alt = ""; li.append(img); }
+        else li.append(Veille.el("span", "thumb"));
+        const info = Veille.el("div", "info");
+        info.append(Veille.articleLink(a, "", a.t), Veille.el("span", "faint", a.s));
+        const pct = Veille.el("span", "pct" + (a.pct >= 100 ? " is-done" : ""));
+        pct.style.setProperty("--pct", a.pct || 0);
+        pct.title = a.pct >= 100 ? "Lu" : a.pct >= 50 ? "Ouvert" : "Pas encore commencé";
+        pct.append(Veille.el("span", "", (a.pct || 0) + "%"));
+        li.append(info, pct);
+        list.append(li);
+      });
+    }
+    document.addEventListener("veille:change", refresh);
+    refresh();
+  })();
+</script>
+{% endblock %}

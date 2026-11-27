@@ -1,0 +1,10 @@
+# Fichiers à ne jamais publier
+.env
+venv/
+__pycache__/
+*.db
+public/
+.DS_Store
+
+# Image de maquette (contient des visuels protégés : ne pas publier)
+style-lola.css

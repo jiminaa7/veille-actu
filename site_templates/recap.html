@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Récap{% if recap %} du {{ recap.day | date_fr }}{% endif %} — Veille actu{% endblock %}
+{% block content %}
+
+<div class="page-title">
+  <h1>🌍 Récap{% if recap %} du {{ recap.day | date_fr }}{% else %} de 18h{% endif %}</h1>
+  {% if recap %}<span class="faint">Généré le {{ recap.created_at | paris_time }}</span>{% endif %}
+</div>
+
+{% if recap %}
+<section class="glass audio" id="audio">
+  <button class="play" type="button" aria-label="Écouter le récap">▶</button>
+  <div class="wave" aria-hidden="true">{% for i in range(48) %}<i style="height: {{ [30, 55, 80, 45, 95, 60, 35, 70][i % 8] }}%"></i>{% endfor %}</div>
+  <span class="label">Écouter le récap</span>
+  <button class="icon-btn stop" type="button" aria-label="Arrêter la lecture" hidden>■</button>
+</section>
+{% endif %}
+
+<section class="glass recap-content" id="recap-content">
+  {% if recap %}
+    {{ content_html | safe }}
+  {% else %}
+    <p class="empty">Pas encore de récap. Il est généré automatiquement chaque jour vers 18h.</p>
+  {% endif %}
+</section>
+
+{% if days %}
+  <section class="glass">
+    <div class="section-title"><h2>Récaps précédents</h2></div>
+    <ul class="archives">
+      {% for d in days %}
+        <li><a class="chip {{ 'is-active' if recap and d == recap.day }}" href="{{ root }}recap/{{ d }}/">{{ d | date_fr }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  Veille.audioPlayer(document.getElementById("audio"), {{ recap_audio_json | safe }});
+
+  // Colore chaque titre de section du récap avec la couleur de son thème
+  const COLORS = { "économie": "t-eco", "finance": "t-markets", "marchés": "t-markets",
+                   "géopolitique": "t-geo", "france": "t-france", "international": "t-intl",
+                   "tech": "t-tech", "énergie": "t-tech" };
+  document.querySelectorAll("#recap-content h2").forEach(h2 => {
+    const text = h2.textContent.toLowerCase();
+    const key = Object.keys(COLORS).find(k => text.includes(k));
+    h2.classList.add(key ? COLORS[key] : "t-none");
+  });
+</script>
+{% endblock %}

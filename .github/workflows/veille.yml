@@ -1,0 +1,98 @@
+# GitHub Actions : lance automatiquement la veille sur les serveurs de GitHub.
+#
+# Quand ?
+#   - toutes les 3 heures : récupération des articles + résumés IA + mise à jour du site ;
+#   - à 16h et 17h (heure UTC) : passages "récap". GitHub compte en heure UTC, alors on
+#     programme les deux : selon l'heure d'été ou d'hiver, l'un des deux tombe à 18h à Paris.
+#     Le script n'envoie le récap qu'une seule fois par jour, à partir de 18h (heure de Paris).
+#   - à la demande : bouton "Run workflow" dans l'onglet Actions du dépôt.
+#
+# Où sont les données ? La base news.db est rangée dans une branche à part, "data",
+# remplacée à chaque passage (pour que le dépôt ne grossisse pas).
+
+name: Veille actu
+
+on:
+  schedule:
+    - cron: "20 */3 * * *"
+    - cron: "0 16 * * *"
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+    inputs:
+      force_recap:
+        description: "Générer et envoyer le récap maintenant"
+        type: boolean
+        default: false
+
+# Un seul passage à la fois (sinon deux passages pourraient s'écraser les données)
+concurrency:
+  group: veille
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # pour enregistrer la base dans la branche "data"
+  pages: write      # pour publier le site
+  id-token: write   # nécessaire à la publication du site
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les bibliothèques
+        run: pip install -r requirements.txt
+
+      - name: Récupérer la base de données (branche data)
+        run: |
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git show FETCH_HEAD:news.db > news.db
+            echo "Base récupérée."
+          else
+            echo "Pas encore de base : elle sera créée."
+          fi
+
+      - name: Lancer la veille
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          WORKER_URL: ${{ vars.WORKER_URL }}   # adresse du mini-serveur Cloudflare (réglée à l'étape 7)
+        run: python daily_job.py ${{ inputs.force_recap && '--force-recap' || '' }}
+
+      - name: Enregistrer la base de données (branche data)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f news.db ] || exit 0
+          mkdir -p /tmp/data && cp news.db /tmp/data/
+          cd /tmp/data
+          git init -q -b data
+          git config user.name "veille-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add news.db
+          git commit -q -m "Données du $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: Préparer le site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Publier le site
+        id: deploy
+        uses: actions/deploy-pages@v4

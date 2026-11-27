@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Sources — Veille actu{% endblock %}
+{% block content %}
+
+<div class="page-title"><h1>Sources</h1><span class="faint">{{ sources | length }} sources suivies</span></div>
+
+<section class="glass">
+  <div class="section-title"><h2>Ajouter une source</h2></div>
+  <form class="form-row" id="add-form">
+    <input type="text" id="source-name" placeholder="Nom (ex. Le Figaro Économie)" maxlength="80" required>
+    <input type="url" id="source-url" placeholder="URL du flux RSS (https://…)" required>
+    <button class="btn-primary" type="submit">Ajouter</button>
+  </form>
+  <p class="form-message" id="message" role="status"></p>
+  <p class="faint" style="margin-top: 6px;">
+    Modifier la liste demande ton mot de passe administrateur (demandé une seule fois, puis mémorisé dans ce navigateur).
+    {% if repo_url %}Tu peux aussi modifier directement <a href="{{ repo_url }}/edit/main/sources.txt" target="_blank" rel="noopener">sources.txt sur GitHub</a>.{% endif %}
+  </p>
+</section>
+
+<section class="glass">
+  <table class="table">
+    <thead><tr><th>Nom</th><th class="url">URL du flux</th><th>Articles (30 j)</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sources %}
+        <tr>
+          <td>{{ s.name }}</td>
+          <td class="url">{{ s.url }}</td>
+          <td>{{ s.nb_articles }}</td>
+          <td><button class="btn-danger" type="button" data-delete-url="{{ s.url }}" data-name="{{ s.name }}">Supprimer</button></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const message = document.getElementById("message");
+  function show(text, ok) {
+    message.textContent = text;
+    message.className = "form-message " + (ok ? "is-ok" : "is-error");
+  }
+
+  /* Envoie la demande au mini-serveur ; redemande le mot de passe s'il est refusé */
+  async function send(path, body) {
+    let password = Veille.adminPassword(false);
+    if (!password) throw new Error("Mot de passe requis.");
+    try {
+      return await Veille.api(path, { ...body, password });
+    } catch (error) {
+      if (!/mot de passe/i.test(error.message)) throw error;
+      password = Veille.adminPassword(true);
+      if (!password) throw error;
+      return Veille.api(path, { ...body, password });
+    }
+  }
+
+  document.getElementById("add-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.target.querySelector("button");
+    button.disabled = true;
+    show("⏳ Vérification du flux RSS…", true);
+    try {
+      const data = await send("/api/sources/add", {
+        name: document.getElementById("source-name").value,
+        url: document.getElementById("source-url").value,
+      });
+      show("✅ " + data.message, true);
+      event.target.reset();
+    } catch (error) {
+      show("⚠️ " + error.message, false);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.querySelectorAll("[data-delete-url]").forEach(button => {
+    button.addEventListener("click", async () => {
+      if (!confirm(`Supprimer « ${button.dataset.name} » et ses articles ?`)) return;
+      button.disabled = true;
+      try {
+        const data = await send("/api/sources/delete", { url: button.dataset.deleteUrl });
+        show("✅ " + data.message, true);
+        button.closest("tr").style.opacity = .35;
+      } catch (error) {
+        show("⚠️ " + error.message, false);
+        button.disabled = false;
+      }
+    });
+  });
+</script>
+{% endblock %}

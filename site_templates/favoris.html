@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Favoris — Veille actu{% endblock %}
+{% block content %}
+
+<div class="page-title">
+  <h1>🔖 Favoris</h1>
+  <div class="tabs" id="tabs">
+    <button class="chip is-active" type="button" data-tab="todo">À lire</button>
+    <button class="chip" type="button" data-tab="done">Lus</button>
+    <button class="chip" type="button" data-tab="all">Tous</button>
+  </div>
+</div>
+
+<p class="faint">
+  Progression : 0 % = pas encore commencé · 50 % = ouvert · 100 % = marqué comme lu.
+  Tes favoris sont enregistrés dans ce navigateur.
+</p>
+
+<div class="news-grid" id="grid"></div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let tab = "todo";
+
+  function card(a) {
+    const node = Veille.newsCard(a);  // même carte que dans le fil
+    const body = node.querySelector(".body");
+    // Barre de progression de lecture
+    const line = Veille.el("div", "progress-line");
+    const fill = Veille.el("span");
+    fill.style.width = (a.pct || 0) + "%";
+    line.append(fill);
+    const label = Veille.el("span", "faint",
+      (a.pct >= 100 ? "Lu" : a.pct >= 50 ? "Ouvert" : "Pas encore commencé") + ` · ${a.pct || 0} %`);
+    // Bouton « Marquer comme lu / non lu »
+    const toggle = Veille.el("button", "", a.pct >= 100 ? "↩︎ Marquer non lu" : "✓ Marquer comme lu");
+    toggle.type = "button";
+    toggle.onclick = () => Veille.setRead(a.id, !(a.pct >= 100));
+    const extra = Veille.el("div", "saved-actions");
+    extra.append(toggle);
+    body.insertBefore(line, body.querySelector(".actions"));
+    body.insertBefore(label, body.querySelector(".actions"));
+    body.append(extra);
+    return node;
+  }
+
+  function render() {
+    const saved = Object.values(Veille.getSaved()).sort((x, y) => y.savedAt - x.savedAt);
+    const list = saved.filter(a => tab === "all" || (tab === "done" ? a.pct >= 100 : !(a.pct >= 100)));
+    const grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    list.forEach(a => grid.append(card(a)));
+    if (!list.length) {
+      grid.append(Veille.el("p", "empty glass",
+        saved.length ? "Rien dans cette catégorie." : "Aucun favori pour l'instant : clique sur 🔖 sous un article."));
+    }
+  }
+
+  document.querySelectorAll("[data-tab]").forEach(chip => chip.onclick = () => {
+    tab = chip.dataset.tab;
+    document.querySelectorAll("[data-tab]").forEach(c => c.classList.toggle("is-active", c === chip));
+    render();
+  });
+  document.addEventListener("veille:change", render);
+  render();
+</script>
+{% endblock %}

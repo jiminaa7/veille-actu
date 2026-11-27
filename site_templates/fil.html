@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Fil d'actu — Veille actu{% endblock %}
+{% block content %}
+
+<div class="page-title"><h1>Fil d'actu</h1><span class="faint" id="count"></span></div>
+
+<section class="glass news-filters">
+  <div class="chips" id="theme-chips">
+    <button class="chip is-active" type="button" data-theme-filter="">Tous les thèmes</button>
+    {% for theme in themes %}
+      <button class="chip {{ theme.cls }}" type="button" data-theme-filter="{{ theme.name }}">{{ theme.name }}</button>
+    {% endfor %}
+  </div>
+  <div class="chips" id="source-chips">
+    <button class="chip is-active" type="button" data-source-filter="">Toutes les sources</button>
+    {% for s in sources %}
+      <button class="chip" type="button" data-source-filter="{{ s }}">{{ s }}</button>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="news-grid" id="grid"></div>
+<div class="more"><button type="button" id="more">Afficher plus d'articles</button></div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (async () => {
+    const PER_PAGE = 24;
+    const params = new URLSearchParams(location.search);
+    const state = { theme: params.get("theme") || "", source: "", zone: params.get("zone") || "", shown: PER_PAGE };
+    const all = await Veille.articles();
+
+    function setActive(groupId, attr, value) {
+      document.querySelectorAll(`#${groupId} .chip`).forEach(chip =>
+        chip.classList.toggle("is-active", chip.getAttribute(attr) === value));
+    }
+
+    function render() {
+      const list = all.filter(a =>
+        (!state.theme || a.theme === state.theme) &&
+        (!state.source || a.s === state.source) &&
+        (!state.zone || a.zone === state.zone));
+      document.getElementById("count").textContent =
+        `${list.length} article(s)` + (state.zone ? ` · ${state.zone}` : "");
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      list.slice(0, state.shown).forEach(a => grid.append(Veille.newsCard(a)));
+      if (!list.length) grid.append(Veille.el("p", "empty", "Aucun article pour ces filtres."));
+      document.getElementById("more").style.display = list.length > state.shown ? "" : "none";
+    }
+
+    document.querySelectorAll("[data-theme-filter]").forEach(chip => chip.onclick = () => {
+      state.theme = chip.dataset.themeFilter; state.shown = PER_PAGE;
+      setActive("theme-chips", "data-theme-filter", state.theme); render();
+    });
+    document.querySelectorAll("[data-source-filter]").forEach(chip => chip.onclick = () => {
+      state.source = chip.dataset.sourceFilter; state.shown = PER_PAGE;
+      setActive("source-chips", "data-source-filter", state.source); render();
+    });
+    document.getElementById("more").onclick = () => { state.shown += PER_PAGE; render(); };
+
+    setActive("theme-chips", "data-theme-filter", state.theme);
+    render();
+  })();
+</script>
+{% endblock %}

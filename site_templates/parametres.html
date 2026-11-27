@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Paramètres — Veille actu{% endblock %}
+{% block content %}
+
+<div class="page-title"><h1>Paramètres</h1></div>
+
+<section class="glass">
+  <form class="settings" id="settings-form">
+    <label>Ton prénom (pour la salutation)
+      <input type="text" id="name" maxlength="40" autocomplete="given-name">
+    </label>
+    <label>Apparence
+      <select id="theme">
+        <option value="light">☀️ Mode clair</option>
+        <option value="dark">🌙 Mode sombre</option>
+      </select>
+    </label>
+    <div><button class="btn-primary" type="submit">Enregistrer</button> <span class="faint" id="saved"></span></div>
+  </form>
+  <p class="faint" style="margin-top: 16px;">Ces réglages sont enregistrés dans ce navigateur uniquement.</p>
+</section>
+
+<section class="glass">
+  <div class="section-title"><h2>Mes lectures</h2></div>
+  <p class="muted" id="reading-stats"></p>
+  <div class="saved-actions" style="margin-top: 14px;">
+    <button class="btn-danger" type="button" id="reset">Effacer mes favoris et mon historique de lecture</button>
+  </div>
+</section>
+
+<section class="glass">
+  <div class="section-title"><h2>Mot de passe administrateur</h2></div>
+  <p class="muted">Il sert à ajouter ou supprimer des sources. Il est mémorisé dans ce navigateur après la première utilisation.</p>
+  <div class="saved-actions" style="margin-top: 14px;">
+    <button type="button" id="forget-password">Oublier le mot de passe sur cet appareil</button>
+    <span class="faint" id="password-status"></span>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const form = document.getElementById("settings-form");
+  document.getElementById("name").value = Veille.settings().name;
+  document.getElementById("theme").value = Veille.currentTheme();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    Veille.saveSettings({ name: document.getElementById("name").value.trim() || "Lola" });
+    Veille.setTheme(document.getElementById("theme").value);
+    document.getElementById("saved").textContent = "Enregistré ✓";
+  };
+
+  function stats() {
+    const saved = Object.keys(Veille.getSaved()).length;
+    const read = Object.keys(Veille.getRead()).length;
+    document.getElementById("reading-stats").textContent =
+      `${saved} article(s) en favori · ${read} article(s) lu(s) au total.`;
+  }
+  document.getElementById("reset").onclick = () => {
+    if (confirm("Effacer tous tes favoris et ton historique de lecture ? (Cette action est définitive.)")) {
+      Veille.resetReading();
+    }
+  };
+  function passwordStatus() {
+    document.getElementById("password-status").textContent =
+      Veille.load("adminPassword", "") ? "Mot de passe mémorisé ✓" : "Aucun mot de passe mémorisé";
+  }
+  document.getElementById("forget-password").onclick = () => {
+    Veille.save("adminPassword", "");
+    passwordStatus();
+  };
+  passwordStatus();
+  document.addEventListener("veille:change", stats);
+  stats();
+</script>
+{% endblock %}
