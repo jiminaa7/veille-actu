@@ -31,7 +31,7 @@ PARIS = ZoneInfo("Europe/Paris")
 
 # Pour le récap (1 seule demande par jour), on utilise le modèle le plus puissant :
 # il synthétise beaucoup mieux qu'un petit modèle.
-RECAP_MODEL = os.environ.get("GROQ_RECAP_MODEL", "openai/gpt-oss-120b")
+RECAP_MODEL = os.environ.get("GROQ_RECAP_MODEL") or "openai/gpt-oss-120b"
 MAX_BULLETS = 6  # nombre maximum de puces par section
 
 # Limites pour rester dans l'offre gratuite de Groq (taille maximale d'une demande)

@@ -70,7 +70,11 @@ jobs:
           EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-          WORKER_URL: ${{ vars.WORKER_URL }}   # adresse du mini-serveur Cloudflare (réglée à l'étape 7)
+          WORKER_URL: ${{ vars.WORKER_URL }}   # adresse du mini-serveur Cloudflare
+          # Facultatif : changer de modèle d'IA (Variables GitHub). Vide = modèle par défaut.
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          GROQ_RECAP_MODEL: ${{ vars.GROQ_RECAP_MODEL }}
+          GROQ_CLASSIFY_MODEL: ${{ vars.GROQ_CLASSIFY_MODEL }}
         run: python daily_job.py ${{ inputs.force_recap && '--force-recap' || '' }}
 
       - name: Enregistrer la base de données (branche data)

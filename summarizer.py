@@ -27,7 +27,7 @@ load_dotenv()
 # Modèle Groq utilisé (rapide et bon en français).
 # Si Groq le retire un jour, on peut en changer en ajoutant GROQ_MODEL=... dans le .env
 # (liste des modèles : https://console.groq.com/docs/models).
-MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+MODEL = os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b"
 # Nombre maximum d'articles résumés par passage
 MAX_PER_RUN = 100
 # Pause entre deux appels (secondes) : la limite gratuite est de 8 000 jetons par minute

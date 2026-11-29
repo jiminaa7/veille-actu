@@ -254,7 +254,7 @@ const Veille = (() => {
   async function api(path, body) {
     const local = ["localhost", "127.0.0.1"].includes(location.hostname);
     const base = window.API_URL || (local ? "" : null);
-    if (base === null) throw new Error("Le mini-serveur n'est pas encore configuré (étape 7).");
+    if (base === null) throw new Error("Le mini-serveur n'est pas encore configuré (variable WORKER_URL manquante sur GitHub).");
     let response;
     try {
       response = await fetch(base + path, {

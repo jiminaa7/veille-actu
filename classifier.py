@@ -26,7 +26,7 @@ from summarizer import get_client
 
 # Le classement utilise le grand modèle (plus précis, et il a son propre quota gratuit,
 # séparé de celui des résumés). Limite gratuite : 8 000 jetons par minute.
-MODEL = os.environ.get("GROQ_CLASSIFY_MODEL", "openai/gpt-oss-120b")
+MODEL = os.environ.get("GROQ_CLASSIFY_MODEL") or "openai/gpt-oss-120b"
 
 THEMES = ["Économie", "Marchés", "Géopolitique", "France", "International", "Tech & énergie"]
 ZONES = ["Europe", "Asie", "Amériques", "Afrique", "Énergie", "Commerce international"]
