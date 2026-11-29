@@ -20,3 +20,4 @@ The Economist - Finance & economics | https://www.economist.com/finance-and-econ
 The Economist - International | https://www.economist.com/international/rss.xml
 Courrier international | https://www.courrierinternational.com/feed/all/rss.xml
 Les Échos (via Google News) | https://news.google.com/rss/search?q=site:lesechos.fr+when:1d&hl=fr&gl=FR&ceid=FR:fr
+Le Figaro Économie | https://www.lefigaro.fr/rss/figaro_economie.xml
